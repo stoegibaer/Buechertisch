@@ -1,0 +1,4 @@
+<resources>
+    <style name="Theme.Buechertisch" parent="android:Theme.Material.Light.NoActionBar" />
+    <color name="icon_background">#2F5D50</color>
+</resources>
