@@ -1,10 +1,13 @@
 package dev.tobi.buechertisch.data
 
+import android.graphics.Bitmap
 import androidx.room.withTransaction
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
-class Repository(private val db: AppDatabase, private val lookup: BookLookup) {
+class Repository(private val db: AppDatabase, private val lookup: BookLookup, private val covers: CoverStore) {
     private val dao = db.dao()
     private val lookupMutex = Mutex()
 
@@ -35,6 +38,11 @@ class Repository(private val db: AppDatabase, private val lookup: BookLookup) {
         val delta = newQuantity - (dao.get(itemId)?.quantity ?: return@withTransaction)
         if (delta != 0) dao.insert(Movement(itemId = itemId, kind = MovementKind.CORRECTION, delta = delta))
     }
+
+    /** Stores a picture and returns the value for [Item.coverUrl]. */
+    suspend fun savePhoto(bitmap: Bitmap) = withContext(Dispatchers.IO) { covers.save(bitmap) }
+    suspend fun setCover(itemId: Long, cover: String) = dao.setCover(itemId, cover)
+    suspend fun cleanCovers() = withContext(Dispatchers.IO) { covers.clean(dao.allItems()) }
 
     suspend fun undo(movementId: Long) = dao.deleteMovement(movementId)
     suspend fun setPaid(movementId: Long, paid: Boolean) = dao.setPaid(movementId, paid)
@@ -75,12 +83,19 @@ class Repository(private val db: AppDatabase, private val lookup: BookLookup) {
         dao.get(id)?.item?.takeIf { it.lookupPending }?.let { dao.update(change(it)) }
     }
 
-    suspend fun exportData() = db.withTransaction { BackupData(dao.allItems(), dao.allMovements()) }
+    suspend fun exportData(): BackupData {
+        val data = db.withTransaction { BackupData(dao.allItems(), dao.allMovements()) }
+        return withContext(Dispatchers.IO) { data.copy(photos = covers.export(data.items)) }
+    }
 
-    suspend fun restore(data: BackupData) = db.withTransaction {
-        dao.deleteAll()
-        dao.insertItems(data.items)
-        dao.insertMovements(data.movements)
+    suspend fun restore(data: BackupData) {
+        // Pictures first: if that fails, the stock is still untouched
+        withContext(Dispatchers.IO) { covers.import(data.photos) }
+        db.withTransaction {
+            dao.deleteAll()
+            dao.insertItems(data.items)
+            dao.insertMovements(data.movements)
+        }
     }
 }
 

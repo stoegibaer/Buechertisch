@@ -9,6 +9,7 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import dev.tobi.buechertisch.data.AppDatabase
 import dev.tobi.buechertisch.data.BookLookup
+import dev.tobi.buechertisch.data.CoverStore
 import dev.tobi.buechertisch.data.Repository
 import dev.tobi.buechertisch.ui.AppRoot
 import dev.tobi.buechertisch.ui.AppTheme
@@ -19,7 +20,7 @@ class App : Application() {
             // One single file, so that Android's own backup always sees a complete database
             .setJournalMode(RoomDatabase.JournalMode.TRUNCATE)
             .build()
-        Repository(db, BookLookup())
+        Repository(db, BookLookup(), CoverStore(filesDir))
     }
 }
 

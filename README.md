@@ -6,6 +6,7 @@ Android-App für den Bestand eines Büchertischs: Strichcode scannen, sehen ob u
 
 - Buchdaten über die ISBN von der Deutschen Nationalbibliothek, ersatzweise Open Library
 - Scannen auch ohne Internet, die Titel werden später nachgeladen
+- Eigenes Titelbild per Kamera oder aus der Galerie, wenn keines gefunden wird
 - Suche, Filter, Sortierung, offene Zahlungen
 - Alle Daten liegen auf dem Handy, Sicherung als Datei und Export für Excel
 

@@ -46,12 +46,13 @@ import dev.tobi.buechertisch.data.formatCents
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ItemScreen(vm: AppViewModel, id: Long, onBack: () -> Unit, onEdit: () -> Unit) {
+fun ItemScreen(vm: AppViewModel, id: Long, onBack: () -> Unit, onEdit: () -> Unit, onTakePhoto: () -> Unit) {
     val current by remember(id) { vm.repo.observe(id) }.collectAsStateWithLifecycle(null)
     val movements by remember(id) { vm.repo.movements(id) }.collectAsStateWithLifecycle(emptyList())
     var menu by remember { mutableStateOf(false) }
     var dialog by rememberSaveable { mutableStateOf("") }
     val s = current
+    val pickImage = rememberImagePicker(vm) { vm.setCover(id, it) }
 
     Scaffold(
         topBar = {
@@ -63,6 +64,8 @@ fun ItemScreen(vm: AppViewModel, id: Long, onBack: () -> Unit, onEdit: () -> Uni
                     Box {
                         IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, "Weitere Aktionen") }
                         DropdownMenu(menu, { menu = false }) {
+                            DropdownMenuItem({ Text("Titelbild fotografieren") }, { menu = false; onTakePhoto() })
+                            DropdownMenuItem({ Text("Gespeichertes Bild als Titelbild") }, { menu = false; pickImage() })
                             DropdownMenuItem({ Text("Stückzahl berichtigen") }, { menu = false; dialog = "correct" })
                             DropdownMenuItem({ Text("Buch ganz löschen") }, { menu = false; dialog = "delete" })
                         }
@@ -73,18 +76,20 @@ fun ItemScreen(vm: AppViewModel, id: Long, onBack: () -> Unit, onEdit: () -> Uni
     ) { padding ->
         if (s == null) return@Scaffold
         val i = s.item
+        var noCover by remember(i.coverUrl) { mutableStateOf(i.coverUrl == null) }
         Column(
             Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             Row {
-                Cover(i.coverUrl, 104.dp)
+                Cover(i.coverUrl, 104.dp, onMissing = { noCover = it })
                 Column(Modifier.padding(start = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(s.displayTitle, style = MaterialTheme.typography.headlineSmall)
                     if (i.subtitle.isNotBlank()) Text(i.subtitle, style = MaterialTheme.typography.bodyMedium)
                     if (i.authors.isNotBlank()) Text(i.authors, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
+            if (noCover) AddCover(vm, onTakePhoto) { vm.setCover(id, it) }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     stockStatus(s.quantity), Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium,

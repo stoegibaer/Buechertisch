@@ -66,18 +66,23 @@ import dev.tobi.buechertisch.data.Isbn
 import dev.tobi.buechertisch.data.StockItem
 
 @Composable
-fun ScanScreen(vm: AppViewModel, onBack: () -> Unit, onOpen: (Long) -> Unit, onEdit: (Long) -> Unit, scan: ScanViewModel = viewModel()) {
+fun ScanScreen(vm: AppViewModel, onBack: () -> Unit, onOpen: (Long) -> Unit, onEdit: (Long) -> Unit, onTakePhoto: (Long) -> Unit, scan: ScanViewModel = viewModel()) {
     val state by scan.state.collectAsStateWithLifecycle()
     val haptics = LocalHapticFeedback.current
     var torch by remember { mutableStateOf(false) }
     var typing by rememberSaveable { mutableStateOf(false) }
 
+    LifecycleResumeEffect(Unit) {
+        scan.onCameraBack()
+        onPauseOrDispose { }
+    }
+
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxWidth().background(Color.Black)) {
             CameraPermission {
-                CameraPreview(torch, Modifier.fillMaxSize()) { code ->
+                CameraPreview(torch, Modifier.fillMaxSize(), onCode = { code ->
                     if (!typing && scan.onCode(code)) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                }
+                })
                 Box(
                     Modifier.align(Alignment.Center).fillMaxWidth(0.78f).size(300.dp, 150.dp)
                         .border(3.dp, Color.White.copy(alpha = 0.85f), RoundedCornerShape(16.dp))
@@ -107,7 +112,7 @@ fun ScanScreen(vm: AppViewModel, onBack: () -> Unit, onOpen: (Long) -> Unit, onE
                         else "Halte die Kamera auf den Strichcode hinten auf dem Buch.\n\nDu siehst dann, ob du es schon hast und wie viele davon da sind."
                     )
                     ScanResult.NotABook -> Hint("Das ist kein Buch-Strichcode. Er beginnt mit 978 oder 979.")
-                    is ScanResult.Known -> KnownPanel(vm, r.itemId, state.series, onOpen, onEdit)
+                    is ScanResult.Known -> KnownPanel(vm, r.itemId, state.series, onOpen, onEdit, onTakePhoto)
                     is ScanResult.New -> NewPanel(r, onAdd = { scan.addNew(r) }, onOpen = onOpen)
                 }
             }
@@ -129,8 +134,8 @@ private fun SeriesBar(count: Int, onUndo: () -> Unit) = Row(verticalAlignment = 
 }
 
 @Composable
-private fun BookHead(cover: String?, title: String, authors: String, status: String, highlight: Boolean) = Row {
-    Cover(cover, 64.dp)
+private fun BookHead(cover: String?, title: String, authors: String, status: String, highlight: Boolean, onMissing: (Boolean) -> Unit = {}) = Row {
+    Cover(cover, 64.dp, onMissing = onMissing)
     Column(Modifier.padding(start = 16.dp)) {
         Text(status, style = MaterialTheme.typography.headlineSmall, color = if (highlight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary)
         Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -152,7 +157,7 @@ fun StockActions(quantity: Int, onSold: () -> Unit, onSoldLater: () -> Unit, onA
 }
 
 @Composable
-private fun KnownPanel(vm: AppViewModel, id: Long, series: Boolean, onOpen: (Long) -> Unit, onEdit: (Long) -> Unit) {
+private fun KnownPanel(vm: AppViewModel, id: Long, series: Boolean, onOpen: (Long) -> Unit, onEdit: (Long) -> Unit, onTakePhoto: (Long) -> Unit) {
     val current by remember(id) { vm.repo.observe(id) }.collectAsStateWithLifecycle(null)
     val s: StockItem = current ?: return
     var openSale by rememberSaveable { mutableStateOf(false) }
@@ -161,9 +166,12 @@ private fun KnownPanel(vm: AppViewModel, id: Long, series: Boolean, onOpen: (Lon
         s.item.lookupPending -> "Titel wird geladen, sobald Internet da ist"
         else -> "Zu dieser ISBN gibt es keine Daten"
     }
-    BookHead(s.item.coverUrl, title, s.item.authors, stockStatus(s.quantity), s.quantity > 0)
+    var noCover by remember(id, s.item.coverUrl) { mutableStateOf(s.item.coverUrl == null) }
+    BookHead(s.item.coverUrl, title, s.item.authors, stockStatus(s.quantity), s.quantity > 0) { noCover = it }
     if (s.quantity <= 0) Text("Dieses Buch hattest du schon einmal, gerade ist keines da.", style = MaterialTheme.typography.bodyLarge)
     if (s.item.title.isBlank() && !s.item.lookupPending) FilledTonalButton({ onEdit(id) }, Modifier.fillMaxWidth()) { Text("Titel eintragen") }
+    // While the book data is still to be loaded, a picture may yet arrive by itself
+    if (noCover && !s.item.lookupPending) AddCover(vm, { onTakePhoto(id) }) { vm.setCover(id, it) }
     if (!series) {
         Column {
             StockActions(s.quantity, onSold = { vm.sell(id) }, onSoldLater = { openSale = true }, onAdd = { vm.purchase(id) })
@@ -216,7 +224,7 @@ private fun IsbnDialog(onDismiss: () -> Unit, onIsbn: (String) -> Unit) {
 }
 
 @Composable
-private fun CameraPermission(content: @Composable () -> Unit) {
+fun CameraPermission(content: @Composable () -> Unit) {
     val context = LocalContext.current
     fun check() = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
     var granted by remember { mutableStateOf(check()) }
@@ -228,7 +236,7 @@ private fun CameraPermission(content: @Composable () -> Unit) {
     LifecycleResumeEffect(Unit) { granted = check(); onPauseOrDispose { } }
     if (granted) content()
     else Column(Modifier.fillMaxSize().padding(32.dp), Arrangement.Center, Alignment.CenterHorizontally) {
-        Text("Zum Scannen braucht die App die Kamera.", color = Color.White, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyLarge)
+        Text("Dafür braucht die App die Kamera.", color = Color.White, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyLarge)
         // Android stops showing its question after two refusals, the settings page always works
         Button(
             { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))) },

@@ -6,7 +6,8 @@ import java.util.Locale
 import org.json.JSONArray
 import org.json.JSONObject
 
-data class BackupData(val items: List<Item>, val movements: List<Movement>)
+/** [photos] holds the user's own cover pictures as Base64, keyed by [Item.coverUrl]. */
+data class BackupData(val items: List<Item>, val movements: List<Movement>, val photos: Map<String, String> = emptyMap())
 
 object Backup {
     private const val FORMAT = "buechertisch"
@@ -26,6 +27,7 @@ object Backup {
             JSONObject().put("id", it.id).put("itemId", it.itemId).put("kind", it.kind).put("delta", it.delta)
                 .put("at", it.at).put("priceCents", it.priceCents).put("paid", it.paid).put("buyer", it.buyer)
         }))
+        .put("photos", JSONObject(data.photos))
         .toString(1)
 
     /** Throws if the file isn't a readable backup, before anything has been changed. */
@@ -52,6 +54,8 @@ object Backup {
                     paid = it.getBoolean("paid"), buyer = it.getString("buyer"),
                 )
             },
+            // Missing in backups made before version 0.2
+            root.optJSONObject("photos")?.let { p -> p.keys().asSequence().associateWith { p.getString(it) } }.orEmpty(),
         )
     }
 

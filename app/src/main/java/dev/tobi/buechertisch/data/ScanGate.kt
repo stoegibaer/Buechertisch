@@ -13,6 +13,9 @@ class ScanGate(private val pauseMs: Long = 2_000) {
         return before == null || now - before >= pauseMs
     }
 
+    /** After the camera was off: nothing scanned before counts again just because it still lies there. */
+    fun resume(now: Long) = lastSeen.entries.forEach { it.setValue(now) }
+
     /** Everything seen recently stays blocked for another full pause. */
     fun hold(now: Long) = lastSeen.entries.forEach { if (now - it.value < pauseMs) it.setValue(now) }
 }

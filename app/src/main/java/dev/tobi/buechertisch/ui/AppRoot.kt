@@ -1,8 +1,8 @@
 package dev.tobi.buechertisch.ui
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -65,6 +65,7 @@ fun AppRoot(vm: AppViewModel = viewModel()) {
     }
 
     fun openItem(id: Long) = nav.navigate("item/$id") { launchSingleTop = true }
+    fun takePhoto(id: Long) = nav.navigate("photo/$id") { launchSingleTop = true }
     fun back() { if (nav.previousBackStackEntry != null) nav.popBackStack() }
 
     Scaffold(
@@ -101,14 +102,26 @@ fun AppRoot(vm: AppViewModel = viewModel()) {
                 composable("sales") { SalesScreen(vm, ::openItem) }
                 composable("settings") { SettingsScreen(vm) }
                 composable("scan") {
-                    ScanScreen(vm, onBack = ::back, onOpen = ::openItem, onEdit = { nav.navigate("edit/$it") { launchSingleTop = true } })
+                    ScanScreen(vm, onBack = ::back, onOpen = ::openItem, onEdit = { nav.navigate("edit/$it") { launchSingleTop = true } }, onTakePhoto = ::takePhoto)
                 }
                 composable("item/{id}", listOf(navArgument("id") { type = NavType.LongType })) {
                     val id = it.arguments!!.getLong("id")
-                    ItemScreen(vm, id, onBack = ::back, onEdit = { nav.navigate("edit/$id") { launchSingleTop = true } })
+                    ItemScreen(vm, id, onBack = ::back, onEdit = { nav.navigate("edit/$id") { launchSingleTop = true } }, onTakePhoto = { takePhoto(id) })
                 }
                 composable("edit/{id}", listOf(navArgument("id") { type = NavType.LongType })) {
-                    EditScreen(vm, it.arguments!!.getLong("id"), onBack = ::back)
+                    val photo by it.savedStateHandle.getStateFlow<String?>("photo", null).collectAsStateWithLifecycle()
+                    EditScreen(
+                        vm, it.arguments!!.getLong("id"), photo, onTakePhoto = { takePhoto(0) },
+                        onPhoto = { p -> it.savedStateHandle["photo"] = p }, onBack = ::back,
+                    )
+                }
+                // id 0: the picture is for a new book that is still being entered
+                composable("photo/{id}", listOf(navArgument("id") { type = NavType.LongType })) {
+                    val id = it.arguments!!.getLong("id")
+                    PhotoScreen(vm, onBack = ::back) { photo ->
+                        if (id != 0L) vm.setCover(id, photo) else nav.previousBackStackEntry?.savedStateHandle?.set("photo", photo)
+                        back()
+                    }
                 }
             }
             if (route == "scan") SnackbarHost(snackbar, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 60.dp))

@@ -18,6 +18,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SuggestionChip
@@ -32,6 +33,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -44,10 +46,10 @@ import dev.tobi.buechertisch.data.parseCents
 
 private fun priceText(cents: Long?) = cents?.let { formatCents(it).removeSuffix(" €").replace(".", "") }.orEmpty()
 
-/** Edits an item, or creates a new one for id 0. */
+/** Edits an item, or creates a new one for id 0; only then [photo] is the cover chosen so far. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun EditScreen(vm: AppViewModel, id: Long, onBack: () -> Unit) {
+fun EditScreen(vm: AppViewModel, id: Long, photo: String?, onTakePhoto: () -> Unit, onPhoto: (String) -> Unit, onBack: () -> Unit) {
     var base by remember { mutableStateOf(if (id == 0L) Item() else null) }
     var loaded by rememberSaveable { mutableStateOf(id == 0L) }
     var title by rememberSaveable { mutableStateOf("") }
@@ -92,7 +94,7 @@ fun EditScreen(vm: AppViewModel, id: Long, onBack: () -> Unit) {
                                     title = title.trim(), subtitle = subtitle.trim(), authors = authors.trim(),
                                     publisher = publisher.trim(), year = year.trim(), category = category.trim(),
                                     priceCents = parseCents(price), isbn = Isbn.normalize(isbn), note = note.trim(),
-                                    lookupPending = false,
+                                    coverUrl = photo ?: item.coverUrl, lookupPending = false,
                                 ),
                                 quantity,
                             ) { onBack() }
@@ -123,6 +125,11 @@ fun EditScreen(vm: AppViewModel, id: Long, onBack: () -> Unit) {
             if (id == 0L) {
                 Text("Wie viele Stück hast du davon?", style = MaterialTheme.typography.titleMedium)
                 Stepper(quantity, 1) { quantity = it }
+                if (photo == null) AddCover(vm, onTakePhoto, onPhoto)
+                else Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+                    Cover(photo, 64.dp)
+                    OutlinedButton(onTakePhoto) { Text("Neues Foto machen") }
+                }
             }
             Field("Notiz", note, singleLine = false) { note = it }
             Field("Untertitel", subtitle) { subtitle = it }

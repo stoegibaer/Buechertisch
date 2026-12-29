@@ -49,6 +49,10 @@ class DataTest {
                 Movement(id = 2, itemId = 3, kind = MovementKind.SALE, delta = -1, priceCents = 990, paid = false, buyer = "X")),
         )
         assertEquals(data, Backup.fromJson(Backup.toJson(data)))
+        val withPhoto = data.copy(photos = mapOf("covers/a-1.jpg" to "AAEC/w=="))
+        assertEquals(withPhoto, Backup.fromJson(Backup.toJson(withPhoto)))
+        // files saved by version 0.1 have no photos at all
+        assertEquals(data, Backup.fromJson(org.json.JSONObject(Backup.toJson(data)).apply { remove("photos") }.toString()))
         assertThrows(Exception::class.java) { Backup.fromJson("{}") }
     }
 
@@ -62,5 +66,22 @@ class DataTest {
         for (t in 200L..10_000L step 200) { assertFalse(g.accept("A", t)); assertFalse(g.accept("B", t + 100)) }
         assertTrue(g.accept("A", 12_100))
         g.hold(13_000); assertFalse(g.accept("A", 14_900))
+        // camera was off for a minute, the same book still lies there
+        g.resume(75_000); assertFalse(g.accept("A", 75_100)); assertTrue(g.accept("C", 75_100))
+    }
+
+    @Test fun ownCovers() {
+        val root = java.nio.file.Files.createTempDirectory("covers").toFile()
+        val store = CoverStore(root)
+        val a = "covers/a.jpg"; val b = "covers/b.jpg"
+        store.import(mapOf(a to "AAEC", b to "AAEC", "covers/../../evil.jpg" to "AAEC", "evil.jpg" to "AAEC"))
+        assertEquals(listOf("a.jpg", "b.jpg"), root.walk().filter { it.isFile }.map { it.name }.sorted().toList())
+        val items = listOf(Item(coverUrl = a), Item(coverUrl = "https://x/covers/c.jpg"))
+        assertEquals(mapOf(a to "AAEC"), store.export(items))
+        store.clean(items)
+        assertTrue(java.io.File(root, b).exists()) // may belong to a book that is not saved yet
+        store.clean(items, System.currentTimeMillis() + 2 * 86_400_000L)
+        assertFalse(java.io.File(root, b).exists()); assertTrue(java.io.File(root, a).exists())
+        root.deleteRecursively()
     }
 }

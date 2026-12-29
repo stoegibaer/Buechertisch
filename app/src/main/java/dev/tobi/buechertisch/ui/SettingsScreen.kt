@@ -50,7 +50,7 @@ fun SettingsScreen(vm: AppViewModel) {
                 csv.launch("Buechertisch-${LocalDate.now()}.csv")
             }
             Text(
-                "Ist auf dem Handy die Google-Sicherung eingeschaltet, wird der Bestand zusätzlich automatisch mitgesichert.\n\n" +
+                "Automatische Google-Sicherung: Ist sie in den Einstellungen des Handys eingeschaltet, sichert das Handy Bestand und Titelbilder von selbst mit, meist nachts beim Laden im WLAN.\n\n" +
                     "Buchdaten: Deutsche Nationalbibliothek und Open Library\nVersion ${BuildConfig.VERSION_NAME}",
                 Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

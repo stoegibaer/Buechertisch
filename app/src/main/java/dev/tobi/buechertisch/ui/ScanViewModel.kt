@@ -55,6 +55,8 @@ class ScanViewModel(app: Application) : AndroidViewModel(app) {
         gate.hold(SystemClock.elapsedRealtime())
     }
 
+    fun onCameraBack() = gate.resume(SystemClock.elapsedRealtime())
+
     /**
      * Called for every camera frame showing a code. Returns true if it counts as a new scan:
      * the same code has to be out of view for a moment before it is accepted again.

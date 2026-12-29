@@ -30,14 +30,13 @@ import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
 import java.util.concurrent.Executors
 
-/** Live camera picture; [onCode] is called on the main thread for every frame with a barcode. */
+/** Live camera picture; [onCode], if given, is called on the main thread for every frame with a barcode. */
 @OptIn(ExperimentalGetImage::class)
 @Composable
-fun CameraPreview(torch: Boolean, modifier: Modifier = Modifier, onCode: (String) -> Unit) {
+fun CameraPreview(torch: Boolean, modifier: Modifier = Modifier, view: PreviewView = rememberPreviewView(), onCode: ((String) -> Unit)? = null) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val currentOnCode by rememberUpdatedState(onCode)
-    val view = remember { PreviewView(context).apply { scaleType = PreviewView.ScaleType.FILL_CENTER } }
     var camera by remember { mutableStateOf<Camera?>(null) }
 
     DisposableEffect(owner) {
@@ -55,7 +54,7 @@ fun CameraPreview(torch: Boolean, modifier: Modifier = Modifier, onCode: (String
             val image = proxy.image
             if (image == null) proxy.close()
             else scanner.process(InputImage.fromMediaImage(image, proxy.imageInfo.rotationDegrees))
-                .addOnSuccessListener { codes -> codes.firstNotNullOfOrNull { it.rawValue }?.let { currentOnCode(it) } }
+                .addOnSuccessListener { codes -> codes.firstNotNullOfOrNull { it.rawValue }?.let { currentOnCode?.invoke(it) } }
                 .addOnCompleteListener { proxy.close() }
         }
         var disposed = false
@@ -64,7 +63,8 @@ fun CameraPreview(torch: Boolean, modifier: Modifier = Modifier, onCode: (String
         future.addListener({
             if (!disposed) runCatching {
                 provider = future.get()
-                camera = provider?.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
+                val useCases = if (onCode != null) arrayOf(preview, analysis) else arrayOf(preview)
+                camera = provider?.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, *useCases)
             }
         }, ContextCompat.getMainExecutor(context))
         onDispose {
@@ -77,4 +77,10 @@ fun CameraPreview(torch: Boolean, modifier: Modifier = Modifier, onCode: (String
     }
     LaunchedEffect(camera, torch) { camera?.cameraControl?.enableTorch(torch) }
     AndroidView({ view }, modifier)
+}
+
+@Composable
+private fun rememberPreviewView(): PreviewView {
+    val context = LocalContext.current
+    return remember { PreviewView(context).apply { scaleType = PreviewView.ScaleType.FILL_CENTER } }
 }

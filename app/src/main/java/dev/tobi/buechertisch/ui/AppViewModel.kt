@@ -1,9 +1,15 @@
 package dev.tobi.buechertisch.ui
 
 import android.app.Application
+import android.graphics.Bitmap
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import coil3.imageLoader
+import coil3.request.ImageRequest
+import coil3.request.SuccessResult
+import coil3.request.allowHardware
+import coil3.toBitmap
 import dev.tobi.buechertisch.App
 import dev.tobi.buechertisch.data.Backup
 import dev.tobi.buechertisch.data.BackupData
@@ -79,6 +85,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val messageChannel = Channel<Message>(Channel.BUFFERED)
     val messages: Flow<Message> = messageChannel.receiveAsFlow()
 
+    init {
+        viewModelScope.launch { repo.cleanCovers() }
+    }
+
     fun setOptions(change: (ListOptions) -> ListOptions) = options.update(change)
     fun say(text: String, undo: (suspend () -> Unit)? = null) { messageChannel.trySend(Message(text, undo)) }
     fun undo(message: Message) = viewModelScope.launch { message.undo?.invoke() }
@@ -115,6 +125,33 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val other = item.isbn?.let { repo.byIsbn(it) }
         if (other != null && other.item.id != item.id) say("Diese ISBN gehört schon zu „${other.displayTitle}“")
         else done(repo.save(item, quantity))
+    }
+
+    fun setCover(itemId: Long, cover: String) = viewModelScope.launch {
+        repo.setCover(itemId, cover)
+        say("Titelbild gespeichert")
+    }
+
+    /** Stores a taken photo. Calls [done] with it, or [failed] after telling the user. */
+    fun savePhoto(photo: Bitmap, failed: () -> Unit, done: (String) -> Unit) = viewModelScope.launch {
+        try {
+            done(repo.savePhoto(photo))
+        } catch (_: Exception) {
+            say("Das Bild ließ sich nicht speichern")
+            failed()
+        }
+    }
+
+    /** Copies a picture from the phone's gallery, so it stays even if the original is deleted. */
+    fun importPhoto(uri: Uri, done: (String) -> Unit) = viewModelScope.launch {
+        try {
+            val context = getApplication<Application>()
+            // Coil also takes care of the photo's rotation
+            val request = ImageRequest.Builder(context).data(uri).size(1200).allowHardware(false).build()
+            done(repo.savePhoto((context.imageLoader.execute(request) as SuccessResult).image.toBitmap()))
+        } catch (_: Exception) {
+            say("Dieses Bild lässt sich nicht verwenden")
+        }
     }
 
     fun exportBackup(uri: Uri) = write(uri, "Sicherung gespeichert") { Backup.toJson(repo.exportData()) }

@@ -31,6 +31,7 @@ data class Item(
     val priceCents: Long? = null,
     /** Price from the library catalogue, only ever offered as a suggestion. */
     val listPriceCents: Long? = null,
+    /** Web address, or "covers/….jpg" for the user's own picture, see [CoverStore]. */
     val coverUrl: String? = null,
     /** Scanned without internet: details still have to be fetched. */
     val lookupPending: Boolean = false,
@@ -107,6 +108,9 @@ interface StockDao {
     @Insert suspend fun insertItems(items: List<Item>)
     @Insert suspend fun insertMovements(movements: List<Movement>)
     @Update suspend fun update(item: Item)
+
+    @Query("UPDATE items SET coverUrl = :cover WHERE id = :id")
+    suspend fun setCover(id: Long, cover: String)
 
     @Query("UPDATE movements SET paid = :paid WHERE id = :id")
     suspend fun setPaid(id: Long, paid: Boolean)
